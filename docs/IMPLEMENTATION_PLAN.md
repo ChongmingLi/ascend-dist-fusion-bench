@@ -191,6 +191,46 @@
 - `aclrtSetDevice(device_id) failed: 507033` → 设备设置失败
 - `aclshmemx_init_attr(ACLSHMEMX_INIT_WITH_DEFAULT, &attributes) failed: -3`（pe0）与 `507033`（pe1）**同时出现** → 分类器从**任一 PE** 识别设备问题并重试，行为正确
 
+## 1.5.3 AIV URMA 完成记录（2026-12-31，远程 CANN 9.2.0）
+
+**构建**：`scripts/build_urma.sh` 在私有树里拼出 `asccomm.h` 期望的安装布局
+（`include/comm_api/aicore/` + `impl/comm_api/aicore/asccomm/{impl,common}`），
+并用「精确匹配 + 计数断言」给 CMakeLists 加一行 include。
+`[100%] Built target urma_normal_api_perf`，sha256 `63ef2fd5…`。
+
+**运行配置**：`configs/stage1_urma_degraded.json`（降级门控 `scope=degraded`）。
+
+**结果：`pass 6/9`**；独立校验器 `scripts/validate_results.py` **9 条记录 0 问题**。
+
+| task_id | 状态/口径 | 规模 | p50 us | p95 us | algbw GB/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `S2-lat-write-64B-inline` | S2/T_submit | 64 B | 0.595 | 1.036 | — |
+| `S2-lat-write-64B-final` | S2/T_submit | 64 B | **0.256** | 0.747 | — |
+| `S2-lat-write-4096B-inline` | S2/T_submit | 4 KiB | 0.404 | 0.546 | — |
+| `S2-lat-write-4096B-final` | S2/T_submit | 4 KiB | **0.181** | 0.364 | — |
+| `S2-bw-write-64B-inline` | S2/T_complete | 64 B | 0.665 | 1.039 | 0.085 |
+| `S2-bw-write-4096B-inline` | S2/T_complete | 4 KiB | 0.658 | 1.109 | 5.581 |
+| `S2-bw-write-1048576B-inline` | S2/T_complete | 1 MiB | — | — | 超时（已给 600 s，待重跑） |
+| `S0-init-write-4KiB` | S0/T_e2e | 4 KiB | — | — | 超时（已给 600 s，待重跑） |
+| `S1-first-write-4KiB` | S1 | 4 KiB | — | — | unsupported |
+
+**启动开销的关键结果**：`commit=final`（只写 SQE、段末统一一次 commit）比
+`commit=inline`（每次发起即敲 doorbell）快约 **2.2–2.3×** —— 64 B 0.595→0.256 us、
+4 KiB 0.404→0.181 us。这直接量化了「批量提交摊薄门铃」的收益。
+
+> 该批数据是 **degraded**，不得用于标定结论；报告已自动产出对应 ERROR 条目。
+> `p2p` 是**两卡对称收发**口径，与 UDMA 单向 `put` 不可直接比带宽。
+
+**实跑发现并修复的两个报告 bug**：
+
+1. 单调性检查只按 `op` 分组，把 **T_complete 的 64 B** 与 **T_submit 的 4 KiB** 拿来做比较，
+   报出无意义的「非单调」告警 —— 跨口径比较是设计明令禁止的（`SCENARIO_DESIGN.md` §3.4）。
+   现改为按 `(op, timing_scope)` 分组。
+2. 未通过清单的 `detail` 列含 `|` 未转义，破坏 Markdown 表格。
+
+另：validation 行实跑带后缀 `PASS (checked 0MB per region)`，解析器只取第一个 token；
+测试夹具已换成真实运行输出。
+
 ---
 
 ## 阶段 2：后续方向（**本轮只列方向，不做设计**）
