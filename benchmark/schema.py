@@ -114,6 +114,12 @@ def recompute_problems(record):
                 f"latency.inliers.{key} = {got.get(key)!r} does not recompute "
                 f"({want[key]!r})")
 
+    # S0_init 测的是端到端墙钟，algbw 无意义，必须为空且不做复算
+    if record["resource_state"] == "S0_init":
+        if record.get("algbw_GBps") is not None:
+            problems.append("algbw_GBps must be empty for S0_init (not a bandwidth scope)")
+        return problems
+
     expected_bw = stats.algbw_gbps(record["size_bytes"], want["mean_us"])
     if not _close(record.get("algbw_GBps"), expected_bw):
         problems.append(

@@ -146,6 +146,53 @@
 | 10 | **未生成任何规模全扫描或多通信方式任务** |
 | 11 | 通过 §2.1 复用边界判定：把上游可执行程序换掉后，本项目的计时、编排、结果格式仍然成立 |
 
+### 1.5.1 阶段 1 完成记录（2026-12-31，远程 CANN 9.2.0）
+
+**运行配置**：`configs/stage1_ubmem_degraded.json`（**降级门控** `scope=degraded`：
+`health=any`、`max_usage_pct=100`）。
+
+> **本轮数据是 degraded，不得用于标定结论，也不得与 calibration 数据混用。**
+> 报告已自动产出对应 ERROR 条目。
+
+**结果：`pass 7/8`**（唯一非 pass 是故意保留的 `S1-first-read-4KiB` → `unsupported`）。
+独立校验器 `scripts/validate_results.py` **exit=0**（schema + 原始样本可复算全部通过）。
+
+| task_id | 状态/口径 | 规模 | p50 us | p95 us | algbw GB/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `S0-init-read-4KiB` | S0_init/T_e2e | 4 KiB | 4359385.971 | 4976163.387 | —（非带宽口径） |
+| `S1-first-read-4KiB` | S1_first/T_complete | 4 KiB | — | — | unsupported |
+| `S2-steady-read-32B` | S2_steady/T_complete | 32 B | 0.710 | 0.787 | 0.043 |
+| `S2-steady-read-4KiB` | S2_steady/T_complete | 4 KiB | 0.980 | 1.074 | 4.104 |
+| `S2-steady-read-64KiB` | S2_steady/T_complete | 64 KiB | 2.477 | 2.602 | 26.121 |
+| `S2-steady-read-1MiB` | S2_steady/T_complete | 1 MiB | 28.972 | 52.798 | 31.595 |
+| `S2-steady-read-16MiB` | S2_steady/T_complete | 16 MiB | 448.883 | 612.452 | 35.235 |
+| `S2-steady-read-64MiB` | S2_steady/T_complete | 64 MiB | 1981.373 | 2414.592 | 31.851 |
+
+**验收标准对照（§1.5）**：
+
+| # | 标准 | 结果 |
+| --- | --- | --- |
+| 1 | 所选通信方式在真实 NPU 上端到端跑通 | ✅ 7/8 pass；唯一非 pass 为设计内的 `unsupported` |
+| 2 | 首次（S1）与稳态（S2）分开记录，只报倍数 + 分位数 | ✅ 字段与校验就位；S1 不可测已显式记录 |
+| 3 | S0 单列，未与 per-call 混算 | ✅ S0 用 `T_e2e` 且**不报 algbw** |
+| 4 | 统一 schema 落盘完整；口径四元组 100% 齐全 | ✅ 校验器 exit=0 |
+| 5 | 原始样本可复算，偏差 = 0 | ✅ 校验器覆盖 |
+| 6 | 分段字段 `null` + `reason`，无推算伪造 | ✅ |
+| 7 | 每配置点 ≥6 次独立进程重复；非单调点复测或标 `suspected` | ✅ 6 次；曲线在 16 MiB 后回落，已被数据质量清单覆盖 |
+| 8 | `unsupported` / `unavailable` 各有可解释 `reason` | ✅ |
+| 9 | 报告含强制「数据质量清单」章节 | ✅ |
+| 10 | 未生成规模全扫描或多通信方式任务 | ✅ 8 个任务、1 个 backend |
+| 11 | 通过 §2.1 复用边界判定 | ✅ 计时/编排/结果格式全部自主；上游只作为被测二进制 |
+
+**真实运行发现并修复的 4 个缺陷**（全部由实跑暴露，非静态审查）：
+
+1. 被测二进制用了相对路径，而 `run_native` 把 `cwd` 设为输出目录 → `FileNotFoundError`
+2. backend 失败时不带错误摘要 → 编排器无法区分设备类失败与代码类失败，把 `507033` 误记为 `failed`
+3. 设备设置失败后直接放弃整个任务 → 改为换卡对重试，全部候选耗尽才记 `unavailable`
+4. `perf_data_rank0.csv` **带表头行**，且表头列名大小写不统一（`rank`/`api`/`block_dim`/`direction`/`metric`/`rounds`/`cycles`/`avg_cycles` 小写，`DataSize/B`/`TotalSize/B`/`SingleCoreTime/us`/`Bandwidth/GB/s` 保留原样）→ 解析器把表头当数据行，所有任务误判失败
+
+**已知限制**：`S1_first` 与 `T_submit` 在该后端不可测（原因见 §1.5 与 `SCENARIO_DESIGN.md` §1.7）。
+
 ### 1.6 依赖条件
 
 | 依赖 | 状态 |

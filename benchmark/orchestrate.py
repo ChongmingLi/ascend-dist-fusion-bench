@@ -141,8 +141,10 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
         correctness_status="pass",
         raw_samples=samples,
         latency=latency,
-        algbw_GBps=stats.algbw_gbps(int(task["size_bytes"]),
-                                    latency["inliers"]["mean_us"]),
+        # S0 是进程端到端墙钟（含 init/建链），不是带宽口径，不报 algbw
+        algbw_GBps=(None if task["resource_state"] == "S0_init"
+                    else stats.algbw_gbps(int(task["size_bytes"]),
+                                          latency["inliers"]["mean_us"])),
         timing_scope=timing.timing_scope,
         clock_source=timing.clock_source,
         cycles_per_us=timing.cycles_per_us,
