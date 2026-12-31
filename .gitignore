@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# 测试结果与原始数据不入库
+/results/*
+!/results/.gitkeep
+
+# 本地环境
+.env
+*.local.json

@@ -1,0 +1,23 @@
+{
+  "_note": "形状示例，不是可运行配置。backend 待 D1 决策（docs/IMPLEMENTATION_PLAN.md §1.1）后填写。",
+  "run_id": "example",
+  "backend": "TBD-D1",
+  "scenario": "startup_overhead",
+  "devices": [0, 1],
+  "tasks": [
+    {
+      "task_id": "S2-steady-min",
+      "resource_state": "S2_steady",
+      "timing_scope": "T_complete",
+      "size_bytes": 32
+    },
+    {
+      "task_id": "S2-steady-4k",
+      "resource_state": "S2_steady",
+      "timing_scope": "T_complete",
+      "size_bytes": 4096
+    }
+  ],
+  "measure": { "repeats": 6, "warmup": 10, "samples": 40 },
+  "gate": { "health": "OK", "max_usage_pct": 5, "consecutive": 3 }
+}
