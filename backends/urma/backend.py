@@ -71,7 +71,8 @@ def parse_validation(text):
         head, _, status = line.partition("validation:")
         rank = int(head.split("]", 1)[0].split()[1])
         case = head.split("case=", 1)[1].strip() if "case=" in head else ""
-        out.append((rank, case, status.strip()))
+        # 实测该行带后缀，例如 "PASS (checked 0MB per region)"，只取第一个 token
+        out.append((rank, case, status.strip().split()[0] if status.strip() else ""))
     return out
 
 

@@ -1,8 +1,8 @@
 """AIV URMA backend 单测。
 
-⚠️ 夹具按 ``examples/aicore/utils/perf_result.h:157-162,256`` 与样例
-``urma_normal_api_perf.asc:482,597,796`` 的**输出契约构造**，尚未经实跑验证；
-首次实跑后必须用真实输出替换（TODO）。
+夹具是 2026-12-31 远程 CANN 9.2.0 的**真实运行输出**（卡 4,6 / 4096B /
+write / bw / inline / rounds=40）。注意 validation 行带 ``(checked 0MB per region)``
+后缀，解析器只取第一个 token。
 """
 
 import tempfile
@@ -18,22 +18,29 @@ TASK_BW = {"task_id": "t", "op": "write", "size_bytes": 4096, "metric": "bw",
 
 TASK_LAT = dict(TASK_BW, metric="lat", timing_scope="T_submit")
 
-# 按 perf_result.h:157-162 的 PERF_DATA 格式构造
-STDOUT = """[rank 0] case=4096B: len=4096B rounds=40, api=write_nbi, commit=inline, metric=bw, rounds=40
-PERF_DATA | Rank=0 | API=write_nbi | DataSize/B=4096 | BatchSize=1 | Commit=inline | Topology=p2p | Metric=bw | Rounds=40 | Cycles=1200000 | AvgCycles=30000.0000 | SingleCoreTime/us=30.000000 | Bandwidth/GB/s=0.1365
-[rank 0] case=4096B validation: PASS
-PERF_DATA | Rank=1 | API=write_nbi | DataSize/B=4096 | BatchSize=1 | Commit=inline | Topology=p2p | Metric=bw | Rounds=40 | Cycles=1400000 | AvgCycles=35000.0000 | SingleCoreTime/us=35.000000 | Bandwidth/GB/s=0.1170
-[rank 1] case=4096B validation: PASS
+# 2026-12-31 远程 CANN 9.2.0 / 卡 (4,6) / 4096B / write / bw / inline 的**真实输出**
+STDOUT = """[rank 1] config: exponent=12..12 (1 cases) 4096B
+[rank 1] config: perf_type=p2p, nranks=2, send->rank 0, read<-rank 0, api=write, commit=inline, metric=bw, rounds=40
+[rank 0] config: exponent=12..12 (1 cases) 4096B
+[rank 0] config: perf_type=p2p, nranks=2, send->rank 1, read<-rank 1, api=write, commit=inline, metric=bw, rounds=40
+[rank 1] case=4096B: len=4096B rounds=40 launching...
+[rank 0] case=4096B: len=4096B rounds=40 launching...
+PERF_DATA | Rank=0 | API=write_nbi | DataSize/B=4096 | BatchSize=1 | Commit=inline | Topology=p2p | Metric=bw | Rounds=40 | Cycles=30386 | AvgCycles=759.6500 | SingleCoreTime/us=0.759650 | Bandwidth/GB/s=5.3920
+PERF_DATA | Rank=1 | API=write_nbi | DataSize/B=4096 | BatchSize=1 | Commit=inline | Topology=p2p | Metric=bw | Rounds=40 | Cycles=27261 | AvgCycles=681.5250 | SingleCoreTime/us=0.681525 | Bandwidth/GB/s=6.0101
+[rank 0] case=4096B validation: PASS (checked 0MB per region)
+[rank 1] case=4096B validation: PASS (checked 0MB per region)
 
 [rank 0] ===== urma_normal_api_perf: PASS =====
+
+[rank 1] ===== urma_normal_api_perf: PASS =====
 [rank 0] perf data written to perf_data.csv (2 rows)
 RESULT | Example=urma_normal_api_perf | Status=PASS
 """
 
 CSV = ("rank,api,DataSize/B,batch,commit,topology,metric,rounds,cycles,avg_cycles,"
        "SingleCoreTime/us,Bandwidth/GB/s\n"
-       "0,write_nbi,4096,1,inline,p2p,bw,40,1200000,30000.0000,30.000000,0.1365\n"
-       "1,write_nbi,4096,1,inline,p2p,bw,40,1400000,35000.0000,35.000000,0.1170\n")
+       "0,write_nbi,4096,1,inline,p2p,bw,40,30386,759.6500,0.759650,5.3920\n"
+       "1,write_nbi,4096,1,inline,p2p,bw,40,27261,681.5250,0.681525,6.0101\n")
 
 FAIL_STDOUT = ("[rank 0][FAIL] case=4096B aclrtSynchronizeStream = 507033\n"
                "RESULT | Example=urma_normal_api_perf | Status=FAIL\n")
@@ -72,7 +79,7 @@ class ParserTests(unittest.TestCase):
             rows = parse_csv(path)
         self.assertEqual(len(rows), 2)
         self.assertEqual(set(rows[0]), set(CSV_COLUMNS))
-        self.assertEqual(rows[1]["SingleCoreTime/us"], "35.000000")
+        self.assertEqual(rows[1]["SingleCoreTime/us"], "0.681525")
 
 
 class CapabilityTests(unittest.TestCase):
@@ -147,9 +154,10 @@ class ParseResultTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         result = b.parse(TASK_BW, (4, 6), self._out(), {"stdout": 0}, 1.0)
         self.assertEqual(result.correctness_status, "pass")
-        self.assertEqual(result.raw_samples, [35.0])       # 最慢 rank
+        self.assertEqual(result.raw_samples, [0.75965])    # 最慢 rank
         self.assertEqual(result.timing.timing_scope, "T_complete")
-        self.assertEqual(result.extra_metrics["per_rank_single_core_us"], {0: 30.0, 1: 35.0})
+        self.assertEqual(result.extra_metrics["per_rank_single_core_us"],
+                         {0: 0.75965, 1: 0.681525})
         self.assertEqual(result.extra_metrics["commit"], "inline")
         self.assertEqual(result.extra_metrics["topology"], "p2p")
 
