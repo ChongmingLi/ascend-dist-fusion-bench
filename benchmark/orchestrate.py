@@ -112,7 +112,9 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
                              else f"rep{rep:02d}.attempt{attempt}")
             launches = backend.commands(task, pair, free_port())
             started = time.perf_counter()
-            codes = runner.run_native(launches, out_dir, timeout_s, cwd=out_dir)
+            # 大规模与 S0（要注册 2GB 内存）可能超过默认超时，允许任务级覆盖
+            codes = runner.run_native(
+                launches, out_dir, int(task.get("timeout_s", timeout_s)), cwd=out_dir)
             wall_us = (time.perf_counter() - started) * 1e6
             result = backend.parse(task, pair, out_dir, codes, wall_us)
             record["exit_code"] = codes

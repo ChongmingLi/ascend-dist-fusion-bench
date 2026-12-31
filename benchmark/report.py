@@ -49,17 +49,20 @@ def quality_issues(records):
                        f"报告含多种计时口径 {sorted(scopes)}；"
                        f"它们不可互相横比，只可在同口径内比较"))
 
-    # 同一 op 内 p50 随规模应单调不减；非单调点需复测
+    # 同一 (op, 口径) 内 p50 随规模应单调不减；非单调点需复测。
+    # **必须按 timing_scope 分组** —— 跨口径比较是设计明令禁止的
+    # （docs/SCENARIO_DESIGN.md §3.4）。
     curves = collections.defaultdict(list)
     for r in passed:
         if r["resource_state"] == "S2_steady" and r.get("latency"):
-            curves[r["op"]].append((r["size_bytes"], r["latency"]["p50_us"], r["task_id"]))
-    for op, points in curves.items():
+            key = (r["op"], r["timing_scope"])
+            curves[key].append((r["size_bytes"], r["latency"]["p50_us"], r["task_id"]))
+    for (op, scope), points in curves.items():
         points.sort()
         for (s0, t0, i0), (s1, t1, i1) in zip(points, points[1:]):
             if t1 < t0:
                 issues.append(("WARN",
-                               f"op={op} 非单调：{i0}({s0}B)={t0:.3f}us > "
+                               f"op={op} scope={scope} 非单调：{i0}({s0}B)={t0:.3f}us > "
                                f"{i1}({s1}B)={t1:.3f}us；该点需复测"))
 
     scopes = {r.get("gate_scope") for r in records}
@@ -102,7 +105,8 @@ def render(config, records):
     else:
         lines += ["| task_id | 状态 | 原因 |", "| --- | --- | --- |"]
         for r in not_passed:
-            lines.append(f"| `{r['task_id']}` | {r['status']} | {r['detail']} |")
+            detail = str(r['detail']).replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| `{r['task_id']}` | {r['status']} | {detail} |")
 
     lines += ["", "## 3. 数据质量清单（强制）", ""]
     for level, message in quality_issues(records):

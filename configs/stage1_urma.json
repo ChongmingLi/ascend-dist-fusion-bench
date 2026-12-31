@@ -132,7 +132,8 @@
       "rounds": 40,
       "ranks": 2,
       "resource_state": "S2_steady",
-      "timing_scope": "T_complete"
+      "timing_scope": "T_complete",
+      "timeout_s": 600
     },
     {
       "task_id": "S0-init-write-4KiB",
@@ -144,7 +145,8 @@
       "rounds": 40,
       "ranks": 2,
       "resource_state": "S0_init",
-      "timing_scope": "T_e2e"
+      "timing_scope": "T_e2e",
+      "timeout_s": 600
     },
     {
       "task_id": "S1-first-write-4KiB",
