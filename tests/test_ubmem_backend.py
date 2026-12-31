@@ -28,7 +28,14 @@ PERF_DATA | Rank=0 | API=write | DataSize/B=1048576 | BlockDim=1 | TotalSize/B=1
 RESULT | Example=ubmem_perf | Status=PASS
 """
 
-REAL_CSV = """0,read,1048576,1,1048576,uni,bw,40,1164126,29103.1500,29.103150,36.0296
+# 实测带表头（2026-12-31 远程）；表头大小写不统一，见 backend.CSV_COLUMNS
+REAL_CSV = """rank,api,DataSize/B,block_dim,TotalSize/B,direction,metric,rounds,cycles,avg_cycles,SingleCoreTime/us,Bandwidth/GB/s
+0,read,1048576,1,1048576,uni,bw,40,1164126,29103.1500,29.103150,36.0296
+0,write,1048576,1,1048576,uni,bw,40,1881978,47049.4500,47.049450,22.2867
+"""
+
+# 无表头的历史产物，必须仍能解析
+LEGACY_CSV = """0,read,1048576,1,1048576,uni,bw,40,1164126,29103.1500,29.103150,36.0296
 0,write,1048576,1,1048576,uni,bw,40,1881978,47049.4500,47.049450,22.2867
 """
 
@@ -66,15 +73,23 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(parse_result(FAIL_STDOUT), "FAIL")
         self.assertIsNone(parse_result("no result line"))
 
-    def test_csv(self):
+    def test_csv_with_header(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "perf_data_rank0.csv"
             path.write_text(REAL_CSV, encoding="utf-8")
             rows = parse_csv(path)
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0]["API"], "read")
-        self.assertEqual(rows[0]["Cycles"], "1164126")
+        self.assertEqual(len(rows), 2)          # 表头不算数据行
+        self.assertEqual(rows[0]["api"], "read")
+        self.assertEqual(rows[0]["cycles"], "1164126")
         self.assertEqual(set(rows[0]), set(CSV_COLUMNS))
+
+    def test_csv_without_header_is_still_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "perf_data_rank0.csv"
+            path.write_text(LEGACY_CSV, encoding="utf-8")
+            rows = parse_csv(path)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["api"], "read")
 
     def test_csv_column_count_is_checked(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -195,7 +210,7 @@ class ParseResultTests(unittest.TestCase):
         out = self._out(REAL_STDOUT, csv=REAL_CSV.splitlines()[0] + "\n")
         result = self._backend().parse(task(), out, 0, 1.0)
         self.assertEqual(result.correctness_status, "fail")
-        self.assertIn("CSV rows", result.detail)
+        self.assertIn("CSV data rows", result.detail)
 
 
 if __name__ == "__main__":

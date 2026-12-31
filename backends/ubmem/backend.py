@@ -27,9 +27,11 @@ from pathlib import Path
 
 from ..base import Backend, BackendResult, TimingMeta
 
-#: ``perf_data_rank0.csv`` 无表头，列顺序与 PERF_DATA 一致
-CSV_COLUMNS = ("Rank", "API", "DataSize/B", "BlockDim", "TotalSize/B", "Direction",
-               "Metric", "Rounds", "Cycles", "AvgCycles", "SingleCoreTime/us",
+#: ``perf_data_rank0.csv`` 的**实际表头**（2026-12-31 远程实测）。
+#: 注意大小写不统一：rank/api/block_dim/direction/metric/rounds/cycles/avg_cycles
+#: 是小写，只有 DataSize/B、TotalSize/B、SingleCoreTime/us、Bandwidth/GB/s 保留原样。
+CSV_COLUMNS = ("rank", "api", "DataSize/B", "block_dim", "TotalSize/B", "direction",
+               "metric", "rounds", "cycles", "avg_cycles", "SingleCoreTime/us",
                "Bandwidth/GB/s")
 
 #: 支持的 (resource_state, timing_scope) 组合
@@ -79,15 +81,23 @@ def parse_result(text):
 
 
 def parse_csv(path):
-    """解析无表头的 ``perf_data_rank<rank>.csv``。"""
+    """解析 ``perf_data_rank<rank>.csv``，**有表头则按表头取列，否则按位置**。
+
+    实测该文件带表头行；为兼容无表头的历史产物，首格不是整数时视为表头。
+    """
     rows = []
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    columns = CSV_COLUMNS
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines()):
         if not line.strip():
             continue
         cells = line.split(",")
-        if len(cells) != len(CSV_COLUMNS):
-            raise ValueError(f"{path}: expected {len(CSV_COLUMNS)} columns, got {len(cells)}")
-        rows.append(dict(zip(CSV_COLUMNS, cells)))
+        if number == 0 and not cells[0].strip().lstrip("-").isdigit():
+            columns = tuple(cell.strip() for cell in cells)
+            continue
+        if len(cells) != len(columns):
+            raise ValueError(f"{path}:{number + 1}: expected {len(columns)} columns, "
+                             f"got {len(cells)}")
+        rows.append(dict(zip(columns, cells)))
     return rows
 
 
@@ -252,5 +262,6 @@ class UbmemBackend(Backend):
             else:
                 if len(csv_rows) != len(parse_perf_data(text)):
                     problems.append(
-                        f"CSV rows {len(csv_rows)} != PERF_DATA rows {len(parse_perf_data(text))}")
+                        f"CSV data rows {len(csv_rows)} != "
+                        f"PERF_DATA rows {len(parse_perf_data(text))}")
         return problems
