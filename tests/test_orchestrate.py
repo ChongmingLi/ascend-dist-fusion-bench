@@ -105,6 +105,16 @@ class OrchestrateTests(unittest.TestCase):
         self.assertEqual(record["raw_samples"], [10.0, 10.0])
         self.assertEqual(record["cann_version"], "cann-9.2.0")
 
+    def test_failed_pair_is_not_retried_in_later_repeats(self):
+        """任务级排除：候选数 x 重复数次的进程启动会让运行时间失控。"""
+        self._pair_sequence([(4, 6), (2, 3)])
+        backend = FakeBackend([DEVICE_FAIL, OK, OK])
+        record = orchestrate.run_task(CONFIG, TASK, backend, self.results_dir,
+                                      CONFIG["gate"], 10)
+        self.assertEqual(record["status"], "pass")
+        # rep0: (4,6) 失败 -> (2,3) 成功；rep1 只应再用 (2,3)，不再回 (4,6)
+        self.assertEqual(backend.calls, [(4, 6), (2, 3), (2, 3)])
+
     def test_all_pairs_device_failure_is_unavailable(self):
         self._pair_sequence([(4, 6), (2, 3)])
         backend = FakeBackend([DEVICE_FAIL, DEVICE_FAIL])

@@ -89,6 +89,17 @@ class ReadyTests(unittest.TestCase):
         self.assertTrue(gate.ready(state, (0, 1), {"health": "any", "max_usage_pct": 100}))
 
 
+class ScopeTests(unittest.TestCase):
+    def test_ok_health_is_calibration(self):
+        self.assertEqual(gate.scope_for({"health": "OK"}), "calibration")
+
+    def test_any_health_is_degraded(self):
+        self.assertEqual(gate.scope_for({"health": "any"}), "degraded")
+
+    def test_default_is_calibration(self):
+        self.assertEqual(gate.scope_for({}), "calibration")
+
+
 class SelectPairTests(unittest.TestCase):
     def test_picks_first_usable_pair(self):
         gate.snapshot = lambda *a, **k: TOPO if a and a[0] == "-t" else NPU_SMI
@@ -112,6 +123,13 @@ class SelectPairTests(unittest.TestCase):
         gate.snapshot = lambda *a, **k: TOPO if a and a[0] == "-t" else NPU_SMI
         pair, why = gate.select_pair([(2, 99), (4, 6)], POLICY)
         self.assertEqual(pair, (4, 6))   # 99 不在快照里，必须被跳过
+
+    def test_prefers_the_quietest_pair(self):
+        # (0,1) 两张都 100%，(2,3) 两张都 0%；策略放宽后应选最安静的 (2,3)
+        gate.snapshot = lambda *a, **k: TOPO if a and a[0] == "-t" else NPU_SMI
+        policy = {"health": "any", "max_usage_pct": 100}
+        pair, _ = gate.select_pair([(0, 1), (2, 3)], policy)
+        self.assertEqual(pair, (2, 3))
 
     def test_no_candidates(self):
         pair, why = gate.select_pair([], POLICY)

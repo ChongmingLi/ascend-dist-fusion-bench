@@ -62,6 +62,12 @@ def quality_issues(records):
                                f"op={op} 非单调：{i0}({s0}B)={t0:.3f}us > "
                                f"{i1}({s1}B)={t1:.3f}us；该点需复测"))
 
+    scopes = {r.get("gate_scope") for r in records}
+    if "degraded" in scopes:
+        issues.append(("ERROR",
+                       "本报告含 **degraded（降级门控）** 数据：接受了 Health 非 OK "
+                       "或占用超阈值的卡。**不得用于标定结论，也不得与 calibration 数据混用**"))
+
     issues.append(("INFO",
                    "设备快照只说明采样时刻，**无法证明整个计时期间独占设备**；"
                    "残余争用无法排除"))

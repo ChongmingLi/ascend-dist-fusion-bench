@@ -29,7 +29,7 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _base_record(config, task, backend_name):
+def _base_record(config, task, backend_name, policy):
     return {
         "record_id": f"{config['run_id']}:{task['task_id']}",
         "scenario_id": config["scenario"],
@@ -66,6 +66,7 @@ def _base_record(config, task, backend_name):
         "backend_commit": "",
         "binary_sha256": "",
         "evidence_uri": "",
+        "gate_scope": gate.scope_for(policy),
     }
 
 
@@ -80,7 +81,7 @@ def is_device_setup_failure(detail):
 
 def run_task(config, task, backend, results_dir, policy, timeout_s):
     """跑一个任务的所有重复，返回一条记录。"""
-    record = _base_record(config, task, backend.name)
+    record = _base_record(config, task, backend.name, policy)
     raw = Path(results_dir) / "raw" / task["task_id"]
 
     reason = backend.unsupported_reason(task)
@@ -90,9 +91,12 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
 
     candidates = [tuple(pair) for pair in config.get("device_pairs", [config["devices"]])]
     samples, timing, evidence = [], None, {}
+    # 任务级排除：某卡对在本任务里出现过设备设置失败，后续重复不再重试它。
+    # 否则每轮重复都会把全部候选试一遍（候选数 x 重复数次进程启动），
+    # 在争用环境下会让单任务运行时间失控。
+    excluded = set()
 
     for rep in range(int(config["measure"]["repeats"])):
-        excluded = set()
         attempt = 0
         while True:
             usable = [pair for pair in candidates if pair not in excluded]

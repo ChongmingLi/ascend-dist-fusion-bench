@@ -33,7 +33,10 @@ CONFIG_FIELDS = ("op", "dtype", "size_bytes", "ranks", "device_ids",
 SCOPE_FIELDS = ("timing_scope", "clock_source", "cycles_per_us", "completion_semantics")
 ENV_FIELDS = ("correctness_status", "status", "detail", "exit_code",
               "device_model", "cann_version", "driver_version",
-              "backend_commit", "binary_sha256", "evidence_uri")
+              "backend_commit", "binary_sha256", "evidence_uri", "gate_scope")
+
+#: 门控口径标签。degraded 数据**不得**与 calibration 数据混用
+GATE_SCOPES = ("calibration", "degraded")
 PERF_FIELDS = ("latency", "algbw_GBps", "busbw_GBps", "bus_factor", "startup_segments")
 
 #: 复算时允许的相对误差（浮点往返）
@@ -62,6 +65,8 @@ def validate_record(record):
         problems.append(f"unknown timing_scope: {record['timing_scope']!r}")
     if record["resource_state"] not in RESOURCE_STATES:
         problems.append(f"unknown resource_state: {record['resource_state']!r}")
+    if record["gate_scope"] not in GATE_SCOPES:
+        problems.append(f"unknown gate_scope: {record['gate_scope']!r}")
     if status != "pass" and not record.get("detail"):
         problems.append(f"status {status!r} requires a non-empty detail/reason")
 

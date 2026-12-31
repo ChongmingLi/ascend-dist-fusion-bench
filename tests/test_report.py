@@ -23,7 +23,7 @@ def record(**over):
         "correctness_status": "pass", "status": "pass", "detail": "", "exit_code": 0,
         "device_model": "Ascend950PR", "cann_version": "cann-9.2.0",
         "driver_version": "26.2.rc1", "backend_commit": "abc", "binary_sha256": "def",
-        "evidence_uri": "raw/t",
+        "evidence_uri": "raw/t", "gate_scope": "calibration",
     }
     base.update(over)
     return base
@@ -66,6 +66,11 @@ class QualityTests(unittest.TestCase):
         big["latency"] = {**big["latency"], "p50_us": 1.0}
         issues = report.quality_issues([small, big])
         self.assertTrue(any("非单调" in m for _, m in issues))
+
+    def test_degraded_scope_is_an_error(self):
+        issues = report.quality_issues([record(gate_scope="degraded")])
+        self.assertTrue(any(level == "ERROR" and "degraded" in m
+                            for level, m in issues))
 
     def test_snapshot_limitation_is_always_stated(self):
         issues = report.quality_issues([record()])

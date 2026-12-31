@@ -78,12 +78,25 @@ def ready(state, ids, policy):
                for i in ids)
 
 
+def scope_for(policy):
+    """门控口径标签。
+
+    ``health="OK"`` → ``calibration``；``health="any"`` → ``degraded``。
+    **降级窗口的数据不得与标定数据混用**（现有项目即如此：降级门控 31/31 与
+    干净门控 23/31 分开记录）。
+    """
+    return "calibration" if policy.get("health", HEALTH_OK) == HEALTH_OK else "degraded"
+
+
 def select_pair(candidates, policy):
-    """按顺序返回第一个满足「UB 互联 + 健康 + 低占用」的卡对。
+    """返回满足「UB 互联 + 健康策略 + 占用阈值」的**最安静**卡对。
 
     返回 ``(pair, reason)``；``pair`` 为 None 时 ``reason`` 说明原因。
-    候选必须成对给出，用于在某个卡对状态异常时换对重试
+    候选成对给出，用于在某个卡对状态异常时换对重试
     （实测：卡对 (2,3) 上 ``aclrtSetDevice`` 报 ``507033``，换 (4,6) 即通过）。
+
+    在所有可用候选里取**最大利用率最低**的那一对（并列时保持配置顺序），
+    避免默认抢到一张正忙的卡。
     """
     if not candidates:
         return None, "no candidate device pairs configured"
@@ -93,16 +106,20 @@ def select_pair(candidates, policy):
     except DeviceError as exc:
         return None, f"device gate unavailable: {exc}"
 
-    rejected = []
-    for pair in candidates:
+    usable, rejected = [], []
+    for order, pair in enumerate(candidates):
         pair = tuple(pair)
         if not ub_linked(links, pair):
             rejected.append(f"{pair}: no verified UB topology")
             continue
         if not ready(state, pair, policy):
-            detail = ", ".join(
-                f"NPU{i}={state.get(i, ('missing', '?'))}" for i in pair)
+            detail = ", ".join(f"NPU{i}={state.get(i, ('missing', '?'))}" for i in pair)
             rejected.append(f"{pair}: not healthy/idle ({detail})")
             continue
-        return pair, "ok"
-    return None, "; ".join(rejected)
+        worst = max(state[i][1] for i in pair)
+        usable.append((worst, order, pair))
+
+    if not usable:
+        return None, "; ".join(rejected)
+    usable.sort()
+    return usable[0][2], "ok"

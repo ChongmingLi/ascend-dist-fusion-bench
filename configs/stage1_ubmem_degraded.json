@@ -1,0 +1,21 @@
+{
+  "_note": "降级门控（scope=degraded）：接受 Health 非 OK 与高占用卡。数据仅用于链路连通性验证，不得用于标定结论，也不得与 calibration 数据混用。",
+  "run_id": "stage1-ubmem-degraded",
+  "backend": "aiv_ubmem",
+  "scenario": "stage1_ubmem_startup_and_bandwidth",
+  "backend_commit": "f192bd81c128247ef3a5476aa9ce21c57884058f",
+  "devices": [2, 3],
+  "device_pairs": [[2, 3], [4, 6], [1, 2], [1, 3], [0, 2], [0, 3], [4, 5], [5, 6], [0, 1]],
+  "tasks": [
+    { "task_id": "S0-init-read-4KiB",     "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S0_init",   "timing_scope": "T_e2e" },
+    { "task_id": "S1-first-read-4KiB",    "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S1_first",  "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-32B",    "op": "read", "size_bytes": 32,       "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-4KiB",   "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-64KiB",  "op": "read", "size_bytes": 65536,    "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-1MiB",   "op": "read", "size_bytes": 1048576,  "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-16MiB",  "op": "read", "size_bytes": 16777216, "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-64MiB",  "op": "read", "size_bytes": 67108864, "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" }
+  ],
+  "measure": { "repeats": 6, "warmup": 40, "samples": 40 },
+  "gate": { "health": "any", "max_usage_pct": 100, "consecutive": 3 }
+}

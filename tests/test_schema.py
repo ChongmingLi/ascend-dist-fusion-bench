@@ -22,7 +22,7 @@ def base_record(**overrides):
         "correctness_status": "pass", "status": "pass", "detail": "",
         "exit_code": 0, "device_model": "Ascend950PR", "cann_version": "9.3.0",
         "driver_version": "x", "backend_commit": "abc123", "binary_sha256": "def456",
-        "evidence_uri": "raw/t1",
+        "evidence_uri": "raw/t1", "gate_scope": "calibration",
     }
     record.update(overrides)
     return record
@@ -43,6 +43,10 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(any("timing_scope" in p for p in problems))
         problems = schema.validate_record(base_record(resource_state="S9"))
         self.assertTrue(any("resource_state" in p for p in problems))
+
+    def test_unknown_gate_scope_is_rejected(self):
+        problems = schema.validate_record(base_record(gate_scope="bogus"))
+        self.assertTrue(any("gate_scope" in p for p in problems))
 
     def test_non_pass_requires_reason(self):
         problems = schema.validate_record(base_record(status="unavailable", detail=""))
