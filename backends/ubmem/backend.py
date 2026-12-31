@@ -91,6 +91,16 @@ def parse_csv(path):
     return rows
 
 
+#: 用于摘出原生错误行（编排器据此区分设备类失败）
+_ERROR_MARKERS = ("acl call failed", "ret=", "error", "failed")
+
+
+def _error_excerpt(text, limit=3):
+    hits = [line.strip() for line in text.splitlines()
+            if any(marker in line.lower() for marker in _ERROR_MARKERS)]
+    return " | ".join(hits[:limit]) if hits else "no error line in stdout.log"
+
+
 class UbmemBackend(Backend):
     name = "aiv_ubmem"
     supported_scopes = ("T_complete", "T_e2e")
@@ -146,10 +156,12 @@ class UbmemBackend(Backend):
 
         status = parse_result(text)
         if exit_code != 0 or status != "PASS":
+            # 带上原生错误摘要，编排器要靠它区分「设备/环境类失败」与「被测代码类失败」
             return BackendResult(
                 raw_samples=[], timing=self._meta(state, scope), evidence=evidence,
                 correctness_status="not_applicable",
-                detail=f"exit={exit_code} result={status!r}; see stdout.log")
+                detail=(f"exit={exit_code} result={status!r}; "
+                        f"{_error_excerpt(text)}"))
 
         checks = self._check(task, text, out)
         if checks:

@@ -69,6 +69,15 @@ def _base_record(config, task, backend_name):
     }
 
 
+#: 设备设置类失败的特征。实测：卡对 (2,3) 上 aclrtSetDevice 报 507033，
+#: 换 (4,6) 即通过 —— 这类失败是环境状态问题，必须换卡对重试，且记 unavailable 而非 failed。
+DEVICE_SETUP_MARKERS = ("507033", "ACL_ERROR_RT_DEV_SETUP_ERROR", "aclrtSetDevice")
+
+
+def is_device_setup_failure(detail):
+    return any(marker in detail for marker in DEVICE_SETUP_MARKERS)
+
+
 def run_task(config, task, backend, results_dir, policy, timeout_s):
     """跑一个任务的所有重复，返回一条记录。"""
     record = _base_record(config, task, backend.name)
@@ -79,32 +88,46 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
         record.update(status="unsupported", detail=reason)
         return record
 
+    candidates = [tuple(pair) for pair in config.get("device_pairs", [config["devices"]])]
     samples, timing, evidence = [], None, {}
+
     for rep in range(int(config["measure"]["repeats"])):
-        pair, why = gate.select_pair(config.get("device_pairs", [config["devices"]]), policy)
-        if pair is None:
-            record.update(status="unavailable",
-                          detail=f"no usable device pair: {why}")
-            return record
-        out_dir = raw / f"rep{rep:02d}"
-        argv, env = backend.command(task, pair, free_port())
-        started = time.perf_counter()
-        code = runner.run_native(argv, out_dir, timeout_s, env=env, cwd=out_dir)
-        wall_us = (time.perf_counter() - started) * 1e6
-        result = backend.parse(task, out_dir, code, wall_us)
-        record["exit_code"] = code
-        record["evidence_uri"] = str(out_dir)
-        evidence = result.evidence or evidence
-        if result.correctness_status != "pass":
-            # 设备/环境类失败记 unavailable，被测代码类失败记 failed
-            setup_failure = "aclrtSetDevice" in result.detail or "507033" in result.detail
-            record.update(
-                status="unavailable" if setup_failure else "failed",
-                correctness_status=result.correctness_status,
-                detail=(f"repeat {rep} on pair {pair}: {result.detail}"))
-            return record
-        samples.extend(result.raw_samples)
-        timing = result.timing
+        excluded = set()
+        attempt = 0
+        while True:
+            usable = [pair for pair in candidates if pair not in excluded]
+            pair, why = gate.select_pair(usable, policy)
+            if pair is None:
+                record.update(status="unavailable",
+                              detail=f"no usable device pair: {why}")
+                return record
+            out_dir = raw / (f"rep{rep:02d}" if attempt == 0
+                             else f"rep{rep:02d}.attempt{attempt}")
+            argv, env = backend.command(task, pair, free_port())
+            started = time.perf_counter()
+            code = runner.run_native(argv, out_dir, timeout_s, env=env, cwd=out_dir)
+            wall_us = (time.perf_counter() - started) * 1e6
+            result = backend.parse(task, out_dir, code, wall_us)
+            record["exit_code"] = code
+            record["evidence_uri"] = str(out_dir)
+
+            if result.correctness_status != "pass":
+                if is_device_setup_failure(result.detail) and len(excluded) + 1 < len(candidates):
+                    print(f"  pair {pair} device-setup failure; trying next pair",
+                          flush=True)
+                    excluded.add(tuple(pair))
+                    attempt += 1
+                    continue
+                record.update(
+                    status="unavailable" if is_device_setup_failure(result.detail) else "failed",
+                    correctness_status=result.correctness_status,
+                    detail=f"repeat {rep} on pair {pair}: {result.detail}")
+                return record
+
+            evidence = result.evidence or evidence
+            samples.extend(result.raw_samples)
+            timing = result.timing
+            break
 
     latency = stats.latency_summary(samples)
     record.update(
@@ -126,7 +149,6 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
         detail="",
     )
     return record
-
 
 def run_all(config, backend, results_dir, timeout_s=180):
     """跑完配置里的全部任务，返回记录列表。"""
