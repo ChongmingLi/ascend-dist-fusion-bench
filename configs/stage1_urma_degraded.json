@@ -1,0 +1,172 @@
+{
+  "_note": "AIV URMA。--perf_type p2p 是两卡**对称收发**（双流并发），与 UDMA 单向 put / UB_MEM 单向 read-write 不可直接比带宽。lat=T_submit（末尾不含 drain，final 的 commit 也在段外），bw=T_complete（含末尾 drain）。",
+  "run_id": "stage1_urma_degraded",
+  "backend": "aiv_urma",
+  "scenario": "stage1_urma_startup_and_bandwidth",
+  "backend_options": {
+    "binary": ".work/urma/build/urma_normal_api_perf",
+    "backend_commit": "f192bd81c128247ef3a5476aa9ce21c57884058f"
+  },
+  "devices": [
+    2,
+    3
+  ],
+  "device_pairs": [
+    [
+      2,
+      3
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      0,
+      2
+    ],
+    [
+      0,
+      3
+    ],
+    [
+      4,
+      5
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  "tasks": [
+    {
+      "task_id": "S2-lat-write-64B-inline",
+      "op": "write",
+      "size_bytes": 64,
+      "metric": "lat",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_submit"
+    },
+    {
+      "task_id": "S2-lat-write-64B-final",
+      "op": "write",
+      "size_bytes": 64,
+      "metric": "lat",
+      "commit": "final",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_submit"
+    },
+    {
+      "task_id": "S2-lat-write-4096B-inline",
+      "op": "write",
+      "size_bytes": 4096,
+      "metric": "lat",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_submit"
+    },
+    {
+      "task_id": "S2-lat-write-4096B-final",
+      "op": "write",
+      "size_bytes": 4096,
+      "metric": "lat",
+      "commit": "final",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_submit"
+    },
+    {
+      "task_id": "S2-bw-write-64B-inline",
+      "op": "write",
+      "size_bytes": 64,
+      "metric": "bw",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_complete"
+    },
+    {
+      "task_id": "S2-bw-write-4096B-inline",
+      "op": "write",
+      "size_bytes": 4096,
+      "metric": "bw",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_complete"
+    },
+    {
+      "task_id": "S2-bw-write-1048576B-inline",
+      "op": "write",
+      "size_bytes": 1048576,
+      "metric": "bw",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S2_steady",
+      "timing_scope": "T_complete"
+    },
+    {
+      "task_id": "S0-init-write-4KiB",
+      "op": "write",
+      "size_bytes": 4096,
+      "metric": "bw",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S0_init",
+      "timing_scope": "T_e2e"
+    },
+    {
+      "task_id": "S1-first-write-4KiB",
+      "op": "write",
+      "size_bytes": 4096,
+      "metric": "bw",
+      "commit": "inline",
+      "perf_type": "p2p",
+      "rounds": 40,
+      "ranks": 2,
+      "resource_state": "S1_first",
+      "timing_scope": "T_complete"
+    }
+  ],
+  "measure": {
+    "repeats": 6,
+    "warmup": 40,
+    "samples": 40
+  },
+  "gate": {
+    "health": "any",
+    "max_usage_pct": 100,
+    "consecutive": 3
+  }
+}

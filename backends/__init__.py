@@ -7,10 +7,12 @@
 from .base import Backend, BackendResult, TimingMeta
 from .ubmem import UbmemBackend
 from .udma import UdmaBackend
+from .urma import UrmaBackend
 
 #: backend 名 -> 类
 BACKENDS = {
     "aiv_ubmem": UbmemBackend,
+    "aiv_urma": UrmaBackend,
     "shmem_udma": UdmaBackend,
 }
 
@@ -23,4 +25,4 @@ def build(name, options):
 
 
 __all__ = ["BACKENDS", "Backend", "BackendResult", "TimingMeta",
-           "UbmemBackend", "UdmaBackend", "build"]
+           "UbmemBackend", "UdmaBackend", "UrmaBackend", "build"]
