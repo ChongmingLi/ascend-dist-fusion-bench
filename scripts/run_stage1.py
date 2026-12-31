@@ -1,11 +1,8 @@
-"""阶段 1 入口：跑配置里的全部任务，落盘记录与报告。
+"""阶段 1 入口：按配置里的 backend 跑全部任务，落盘记录与报告。
 
 用法（需在 NPU 主机上）：
 
-    python3 scripts/run_stage1.py \
-        --config configs/stage1_ubmem.json \
-        --binary .work/ubmem/build/ubmem_perf \
-        --results results/stage1-ubmem
+    python3 scripts/run_stage1.py --config configs/<name>.json --results results/<run>
 """
 
 from __future__ import annotations
@@ -14,29 +11,33 @@ import argparse
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
-from backends.ubmem import UbmemBackend  # noqa: E402
+import backends  # noqa: E402
 from benchmark import collect, config as config_mod, orchestrate, report  # noqa: E402
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--binary", required=True)
     parser.add_argument("--results", required=True)
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args(argv)
 
     config = config_mod.load(args.config)
-    if config["backend"] != "aiv_ubmem":
-        parser.error(f"stage 1 only supports backend aiv_ubmem, got {config['backend']!r}")
+    options = dict(config.get("backend_options") or {})
+    if "binary" in options:
+        binary = Path(options["binary"])
+        # 配置里的二进制路径相对工程根目录，保证配置可移植
+        options["binary"] = str(binary if binary.is_absolute() else (ROOT / binary))
+        if not Path(options["binary"]).is_file():
+            parser.error(f"backend binary not found: {options['binary']}")
+    try:
+        backend = backends.build(config["backend"], options)
+    except (KeyError, TypeError) as exc:
+        parser.error(f"cannot build backend {config['backend']!r}: {exc}")
 
-    # run_native 会把 cwd 设成输出目录，因此被测二进制必须是绝对路径
-    binary = Path(args.binary).resolve()
-    if not binary.is_file():
-        parser.error(f"binary not found: {binary}")
-    backend = UbmemBackend(str(binary), config["backend_commit"])
     records = orchestrate.run_all(config, backend, args.results, timeout_s=args.timeout)
     collect.write_all(args.results, records)
     path = report.write(config, records, args.results)

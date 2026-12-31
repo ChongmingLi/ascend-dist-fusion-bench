@@ -90,8 +90,16 @@ class RecomputeTests(unittest.TestCase):
     def test_s0_init_with_bandwidth_is_rejected(self):
         record = base_record(resource_state="S0_init", timing_scope="T_e2e")
         problems = schema.recompute_problems(record)
-        self.assertTrue(any("algbw_GBps must be empty for S0_init" in p
-                            for p in problems))
+        self.assertTrue(any("algbw_GBps must be empty" in p for p in problems))
+
+    def test_t_submit_must_not_report_bandwidth(self):
+        record = base_record(timing_scope="T_submit", algbw_GBps=None)
+        self.assertEqual(schema.recompute_problems(record), [])
+
+    def test_t_submit_with_bandwidth_is_rejected(self):
+        record = base_record(timing_scope="T_submit")
+        problems = schema.recompute_problems(record)
+        self.assertTrue(any("algbw_GBps must be empty" in p for p in problems))
 
     def test_unmeasured_record_skips_recompute(self):
         record = base_record(status="unavailable", detail="card busy",

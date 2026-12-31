@@ -1,6 +1,26 @@
 """通信实现：每种通信方式一个目录。
 
-第一阶段只落地契约（``base.py``）。具体 backend 待 D1 决策后新增。
+第一阶段用一个**字典**做 backend 选择，不做插件发现或能力矩阵
+（docs/PROJECT_DESIGN.md §4.4：不为未来功能提前设计框架）。
 """
 
-__all__ = ["base"]
+from .base import Backend, BackendResult, TimingMeta
+from .ubmem import UbmemBackend
+from .udma import UdmaBackend
+
+#: backend 名 -> 类
+BACKENDS = {
+    "aiv_ubmem": UbmemBackend,
+    "shmem_udma": UdmaBackend,
+}
+
+
+def build(name, options):
+    """按名字与选项构造 backend；未知名字直接报错，不静默回退。"""
+    if name not in BACKENDS:
+        raise KeyError(f"unknown backend {name!r}; known: {', '.join(sorted(BACKENDS))}")
+    return BACKENDS[name](**options)
+
+
+__all__ = ["BACKENDS", "Backend", "BackendResult", "TimingMeta",
+           "UbmemBackend", "UdmaBackend", "build"]

@@ -129,7 +129,10 @@ class CommandTests(unittest.TestCase):
         self.backend = UbmemBackend("/bin/ubmem_perf", "abc123", cann_home="/cann")
 
     def test_command_shape(self):
-        argv, env = self.backend.command(task(), (4, 6), 29741)
+        launches = self.backend.commands(task(), (4, 6), 29741)
+        self.assertEqual(len(launches), 1)
+        name, argv, env = launches[0]
+        self.assertEqual(name, "stdout")
         self.assertEqual(argv[0], "/bin/ubmem_perf")
         self.assertEqual(argv[1], "tcp://127.0.0.1:29741")
         self.assertIn("-t", argv)
@@ -141,7 +144,7 @@ class CommandTests(unittest.TestCase):
 
     def test_non_power_of_two_is_rejected(self):
         with self.assertRaises(ValueError):
-            self.backend.command(task(size_bytes=1000), (4, 6), 1)
+            self.backend.commands(task(size_bytes=1000), (4, 6), 1)
 
 
 class ParseResultTests(unittest.TestCase):
@@ -163,7 +166,7 @@ class ParseResultTests(unittest.TestCase):
 
     def test_steady_state_pass(self):
         out = self._out(REAL_STDOUT)
-        result = self._backend().parse(task(), out, 0, 123.0)
+        result = self._backend().parse(task(), (4, 6), out, {"stdout": 0}, 123.0)
         self.assertEqual(result.correctness_status, "pass")
         self.assertEqual(result.raw_samples, [29.10315])
         self.assertEqual(result.timing.timing_scope, "T_complete")
@@ -175,7 +178,8 @@ class ParseResultTests(unittest.TestCase):
     def test_init_state_uses_wall_clock(self):
         out = self._out(REAL_STDOUT)
         result = self._backend().parse(
-            task(resource_state="S0_init", timing_scope="T_e2e"), out, 0, 987654.0)
+            task(resource_state="S0_init", timing_scope="T_e2e"), (4, 6), out,
+                                      {"stdout": 0}, 987654.0)
         self.assertEqual(result.correctness_status, "pass")
         self.assertEqual(result.raw_samples, [987654.0])
         self.assertEqual(result.timing.timing_scope, "T_e2e")
@@ -183,32 +187,32 @@ class ParseResultTests(unittest.TestCase):
 
     def test_device_setup_failure_is_not_a_correctness_failure(self):
         out = self._out(FAIL_STDOUT, csv=None)
-        result = self._backend().parse(task(), out, 1, 5.0)
+        result = self._backend().parse(task(), (4, 6), out, {"stdout": 1}, 5.0)
         self.assertEqual(result.correctness_status, "not_applicable")
         self.assertEqual(result.raw_samples, [])
         self.assertIn("result='FAIL'", result.detail)
 
     def test_wrong_op_is_a_correctness_failure(self):
         out = self._out(REAL_STDOUT)
-        result = self._backend().parse(task(op="bi_read"), out, 0, 1.0)
+        result = self._backend().parse(task(op="bi_read"), (4, 6), out, {"stdout": 0}, 1.0)
         self.assertEqual(result.correctness_status, "fail")
         self.assertIn("bi_read", result.detail)
 
     def test_wrong_rounds_is_a_correctness_failure(self):
         out = self._out(REAL_STDOUT)
-        result = self._backend().parse(task(rounds=80), out, 0, 1.0)
+        result = self._backend().parse(task(rounds=80), (4, 6), out, {"stdout": 0}, 1.0)
         self.assertEqual(result.correctness_status, "fail")
         self.assertIn("Rounds", result.detail)
 
     def test_missing_csv_is_a_correctness_failure(self):
         out = self._out(REAL_STDOUT, csv=None)
-        result = self._backend().parse(task(), out, 0, 1.0)
+        result = self._backend().parse(task(), (4, 6), out, {"stdout": 0}, 1.0)
         self.assertEqual(result.correctness_status, "fail")
         self.assertIn("perf_data_rank0.csv missing", result.detail)
 
     def test_csv_row_count_mismatch_is_caught(self):
         out = self._out(REAL_STDOUT, csv=REAL_CSV.splitlines()[0] + "\n")
-        result = self._backend().parse(task(), out, 0, 1.0)
+        result = self._backend().parse(task(), (4, 6), out, {"stdout": 0}, 1.0)
         self.assertEqual(result.correctness_status, "fail")
         self.assertIn("CSV data rows", result.detail)
 

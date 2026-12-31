@@ -135,7 +135,7 @@ class UbmemBackend(Backend):
         return f"ubmem_perf 不支持组合 resource_state={state} + timing_scope={scope}"
 
     # ---------------------------------------------------------------- 命令
-    def command(self, task, pair, port):
+    def commands(self, task, pair, port):
         size = int(task["size_bytes"])
         if size <= 0 or size & (size - 1):
             raise ValueError(f"size_bytes must be a power of two, got {size}")
@@ -149,10 +149,12 @@ class UbmemBackend(Backend):
         env = dict(os.environ)
         env["ASCEND_RT_VISIBLE_DEVICES"] = ",".join(map(str, pair))
         env["LD_LIBRARY_PATH"] = f"{self.cann_home}/lib64:{env.get('LD_LIBRARY_PATH', '')}"
-        return argv, env
+        # 单进程内 fork 全部 rank，日志名沿用 stdout.log
+        return [("stdout", argv, env)]
 
     # ---------------------------------------------------------------- 回执
-    def parse(self, task, out_dir, exit_code, wall_us):
+    def parse(self, task, pair, out_dir, exit_codes, wall_us):
+        exit_code = exit_codes.get("stdout")
         out = Path(out_dir)
         text = (out / "stdout.log").read_text(encoding="utf-8", errors="replace")
         evidence = dict(

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from backends.base import BackendResult, TimingMeta
-from benchmark import orchestrate
+from benchmark import orchestrate, runner
 
 CONFIG = {
     "run_id": "r", "scenario": "s", "backend": "fake", "devices": [4, 6],
@@ -45,11 +45,11 @@ class FakeBackend:
     def unsupported_reason(self, task):
         return None
 
-    def command(self, task, pair, port):
+    def commands(self, task, pair, port):
         self.calls.append(tuple(pair))
-        return ["fake-binary"], {}
+        return [("stdout", ["fake-binary"], {})]
 
-    def parse(self, task, out_dir, exit_code, wall_us):
+    def parse(self, task, pair, out_dir, exit_codes, wall_us):
         return self.results.pop(0)
 
 
@@ -60,9 +60,9 @@ class OrchestrateTests(unittest.TestCase):
         self.results_dir = Path(self.tmp.name)
         self._select = orchestrate.gate.select_pair
         self._run = orchestrate.runner.run_native
-        def fake_run(cmd, out_dir, timeout_s, env=None, cwd=None):
+        def fake_run(launches, out_dir, timeout_s, cwd=None):
             Path(out_dir).mkdir(parents=True, exist_ok=True)
-            return 0
+            return {name: 0 for name, _, _ in runner.normalize(launches)}
         orchestrate.runner.run_native = fake_run
         self.addCleanup(self._restore)
 

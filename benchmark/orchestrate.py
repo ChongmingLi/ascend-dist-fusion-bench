@@ -67,6 +67,7 @@ def _base_record(config, task, backend_name, policy):
         "binary_sha256": "",
         "evidence_uri": "",
         "gate_scope": gate.scope_for(policy),
+        "extra_metrics": {},
     }
 
 
@@ -109,12 +110,12 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
             record["device_ids"] = list(pair)
             out_dir = raw / (f"rep{rep:02d}" if attempt == 0
                              else f"rep{rep:02d}.attempt{attempt}")
-            argv, env = backend.command(task, pair, free_port())
+            launches = backend.commands(task, pair, free_port())
             started = time.perf_counter()
-            code = runner.run_native(argv, out_dir, timeout_s, env=env, cwd=out_dir)
+            codes = runner.run_native(launches, out_dir, timeout_s, cwd=out_dir)
             wall_us = (time.perf_counter() - started) * 1e6
-            result = backend.parse(task, out_dir, code, wall_us)
-            record["exit_code"] = code
+            result = backend.parse(task, pair, out_dir, codes, wall_us)
+            record["exit_code"] = codes
             record["evidence_uri"] = str(out_dir)
 
             if result.correctness_status != "pass":
@@ -136,15 +137,18 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
             break
 
     latency = stats.latency_summary(samples)
+    # S0 是进程端到端墙钟、T_submit 是提交时延，都不是带宽口径，不报 algbw
+    not_bandwidth = (task["resource_state"] == "S0_init"
+                     or timing.timing_scope == "T_submit")
     record.update(
         status="pass",
         correctness_status="pass",
         raw_samples=samples,
         latency=latency,
-        # S0 是进程端到端墙钟（含 init/建链），不是带宽口径，不报 algbw
-        algbw_GBps=(None if task["resource_state"] == "S0_init"
+        algbw_GBps=(None if not_bandwidth
                     else stats.algbw_gbps(int(task["size_bytes"]),
                                           latency["inliers"]["mean_us"])),
+        extra_metrics=result.extra_metrics or {},
         timing_scope=timing.timing_scope,
         clock_source=timing.clock_source,
         cycles_per_us=timing.cycles_per_us,
