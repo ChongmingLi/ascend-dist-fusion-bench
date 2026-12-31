@@ -1,11 +1,12 @@
 """通信实现契约（第一阶段最小集）。
 
-backend 只负责**怎么发通信**和**怎么读原始回执**；计时边界、口径标注、
-结果格式、任务编排全部由 ``benchmark`` 核心负责
-（docs/DEPENDENCY_DESIGN.md §2.3）。
+**职责切分**（docs/DEPENDENCY_DESIGN.md §2.3）：
+
+- 核心（``benchmark``）负责：进程执行、超时、墙钟计时、门控、编排、结果落盘。
+- backend 只负责：**怎么发通信**（``command``）和**怎么读原始回执**（``parse``）。
 
 第一阶段**不做**能力声明、注册表或插件加载 —— 新增一种通信方式就是新增一个
-``backends/<name>/`` 目录，实现这里的契约。
+``backends/<name>/`` 目录并实现这里的契约。
 """
 
 from __future__ import annotations
@@ -25,9 +26,9 @@ class TimingMeta:
 
 @dataclass
 class BackendResult:
-    """backend 交给核心的原始结果。核心负责统计与落盘。"""
+    """backend 交给核心的原始结果。统计与落盘由核心负责。"""
 
-    raw_samples: list          # 每次调用的原始时延（us），未聚合
+    raw_samples: list          # 外层样本：每次独立进程运行一个值（us），未聚合
     timing: TimingMeta
     correctness_status: str    # pass / fail / not_applicable
     evidence: dict             # backend_commit / binary_sha256 / cann_version /
@@ -40,9 +41,32 @@ class BackendResult:
 
 
 class Backend:
-    """最小契约：给定一个任务配置与输出目录，返回原始结果。"""
+    """最小契约。"""
 
     name = "unnamed"
+    #: 该后端能测的计时口径
+    supported_scopes = ()
+    #: 该后端能测的资源状态（S0_init / S1_first / S2_steady）
+    supported_states = ()
 
-    def run(self, task, out_dir):
+    def unsupported_reason(self, task):
+        """不支持时返回**明确原因**；支持返回 None。
+
+        不支持的组合必须显式记录，不得静默跳过，也不得用别的状态顶替
+        （docs/PROJECT_DESIGN.md §4.3）。
+        """
+        if task["timing_scope"] not in self.supported_scopes:
+            return (f"{self.name} cannot measure {task['timing_scope']}; "
+                    f"supported: {', '.join(self.supported_scopes)}")
+        if task["resource_state"] not in self.supported_states:
+            return (f"{self.name} cannot measure {task['resource_state']}; "
+                    f"supported: {', '.join(self.supported_states)}")
+        return None
+
+    def command(self, task, pair, port):
+        """返回 ``(argv, env)``。``pair`` 是选定的物理卡对。"""
+        raise NotImplementedError
+
+    def parse(self, task, out_dir, exit_code, wall_us):
+        """读 ``out_dir`` 里的原始回执，返回 ``BackendResult``。"""
         raise NotImplementedError

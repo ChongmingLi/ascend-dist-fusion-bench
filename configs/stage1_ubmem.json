@@ -1,0 +1,21 @@
+{
+  "_note": "阶段 1：asc-comm AIV UB_MEM。S1_first 故意保留，用来验证「不支持必须显式记录原因」。",
+  "run_id": "stage1-ubmem",
+  "backend": "aiv_ubmem",
+  "scenario": "stage1_ubmem_startup_and_bandwidth",
+  "backend_commit": "f192bd81c128247ef3a5476aa9ce21c57884058f",
+  "devices": [4, 6],
+  "device_pairs": [[4, 6], [2, 3]],
+  "tasks": [
+    { "task_id": "S0-init-read-4KiB",     "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S0_init",   "timing_scope": "T_e2e" },
+    { "task_id": "S1-first-read-4KiB",    "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S1_first",  "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-32B",    "op": "read", "size_bytes": 32,       "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-4KiB",   "op": "read", "size_bytes": 4096,     "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-64KiB",  "op": "read", "size_bytes": 65536,    "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-1MiB",   "op": "read", "size_bytes": 1048576,  "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-16MiB",  "op": "read", "size_bytes": 16777216, "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" },
+    { "task_id": "S2-steady-read-64MiB",  "op": "read", "size_bytes": 67108864, "ranks": 2, "resource_state": "S2_steady", "timing_scope": "T_complete" }
+  ],
+  "measure": { "repeats": 6, "warmup": 40, "samples": 40 },
+  "gate": { "health": "OK", "max_usage_pct": 5, "consecutive": 3 }
+}
