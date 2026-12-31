@@ -101,6 +101,8 @@ def run_task(config, task, backend, results_dir, policy, timeout_s):
                 record.update(status="unavailable",
                               detail=f"no usable device pair: {why}")
                 return record
+            # 记录**实际使用**的卡对，而不是配置里的首选值（provenance 必须可回溯）
+            record["device_ids"] = list(pair)
             out_dir = raw / (f"rep{rep:02d}" if attempt == 0
                              else f"rep{rep:02d}.attempt{attempt}")
             argv, env = backend.command(task, pair, free_port())
