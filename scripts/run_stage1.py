@@ -32,7 +32,11 @@ def main(argv=None):
     if config["backend"] != "aiv_ubmem":
         parser.error(f"stage 1 only supports backend aiv_ubmem, got {config['backend']!r}")
 
-    backend = UbmemBackend(args.binary, config["backend_commit"])
+    # run_native 会把 cwd 设成输出目录，因此被测二进制必须是绝对路径
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        parser.error(f"binary not found: {binary}")
+    backend = UbmemBackend(str(binary), config["backend_commit"])
     records = orchestrate.run_all(config, backend, args.results, timeout_s=args.timeout)
     collect.write_all(args.results, records)
     path = report.write(config, records, args.results)
