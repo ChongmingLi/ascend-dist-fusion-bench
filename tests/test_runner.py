@@ -3,6 +3,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -53,6 +54,19 @@ class RunNativeTests(unittest.TestCase):
             self.assertIn("p1", (out / "pe1.log").read_text(encoding="utf-8"))
             self.assertEqual(json.loads((out / "native-exit.json").read_text(encoding="utf-8")),
                              {"pe0": 0, "pe1": 0})
+
+    def test_failing_peer_aborts_the_rest_early(self):
+        """一个进程非零退出时，其余进程必须被立即杀掉，而不是空等到超时。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "case"
+            launches = [("pe0", [sys.executable, "-c", "import time; time.sleep(60)"], None),
+                        ("pe1", [sys.executable, "-c", "raise SystemExit(153)"], None)]
+            started = time.monotonic()
+            codes = runner.run_native(launches, out, timeout_s=60)
+            elapsed = time.monotonic() - started
+        self.assertEqual(codes["pe1"], 153)
+        self.assertNotEqual(codes["pe0"], 0)
+        self.assertLess(elapsed, 30, "应提前中止，而不是等满 60 秒超时")
 
     def test_normalize_accepts_both_forms(self):
         self.assertEqual(runner.normalize(["a", "b"]),
